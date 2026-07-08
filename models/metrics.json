@@ -1,0 +1,69 @@
+{
+  "toxicity": {
+    "n_samples": 13169,
+    "accuracy": 0.8656,
+    "precision": 0.8815,
+    "recall": 0.8755,
+    "f1": 0.8785,
+    "baseline_accuracy": 0.555,
+    "baseline_f1": 0.7139,
+    "labels": [
+      "0",
+      "1"
+    ],
+    "confusion_matrix": [
+      [
+        1000,
+        172
+      ],
+      [
+        182,
+        1280
+      ]
+    ]
+  },
+  "sentiment": {
+    "n_samples": 12260,
+    "accuracy": 0.8805,
+    "precision": 0.8362,
+    "recall": 0.8719,
+    "f1": 0.8521,
+    "baseline_accuracy": 0.5832,
+    "baseline_f1": 0.2456,
+    "labels": [
+      "negatif",
+      "netral",
+      "positif"
+    ],
+    "confusion_matrix": [
+      [
+        650,
+        40,
+        76
+      ],
+      [
+        25,
+        222,
+        9
+      ],
+      [
+        103,
+        40,
+        1287
+      ]
+    ]
+  },
+  "category": {
+    "labels": [
+      "Kata Kasar / Jorok",
+      "Ujaran Kebencian",
+      "Bullying (serang individu)",
+      "Kebencian Kelompok",
+      "SARA (agama/ras/fisik/gender)"
+    ],
+    "f1_micro": 0.7136,
+    "f1_macro": 0.6236,
+    "precision_micro": 0.8718,
+    "recall_micro": 0.604
+  }
+}
