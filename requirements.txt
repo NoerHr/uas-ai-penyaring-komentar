@@ -1,0 +1,12 @@
+# Runtime aplikasi (Streamlit Cloud install dari file ini).
+# scikit-learn DIPIN ke versi saat model di-pickle agar load model tidak error.
+streamlit>=1.40
+scikit-learn==1.9.0
+pandas>=2.0
+numpy>=2.0
+Sastrawi>=1.0.1
+joblib>=1.3
+
+# REST API (opsional, untuk jalan lokal / deploy terpisah)
+fastapi>=0.110
+uvicorn[standard]>=0.27
