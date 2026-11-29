@@ -5,146 +5,147 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688)
 ![License](https://img.shields.io/badge/License-Academic-lightgrey)
 
-# 🛡️ Penyaring Komentar Negatif Media Sosial (Bahasa Indonesia)
+# 🛡️ Indonesian Social-Media Negative Comment Filter
 
-Proyek **UAS Artificial Intelligence (CIK4104)** — Topik #13.
-Sistem end-to-end untuk **menyaring komentar negatif** di media sosial, dengan
-penanganan khusus dua *edge case* yang paling sulit: **sarkasme** dan **slang**.
+Final project for **Artificial Intelligence (CIK4104)** — Topic #13.
+An end-to-end system for **filtering negative comments** on social media, with
+special handling for the two hardest *edge cases*: **sarcasm** and **slang**.
 
-> Doktrin proyek: *"Model dengan akurasi 99% tidak ada harganya jika pengguna
-> akhir tidak bisa berinteraksi dengannya."* — karena itu sistem ini
-> **live, punya REST API, dan tangguh terhadap input buruk**, bukan sekadar
+> Project doctrine: *"A model with 99% accuracy is worthless if end users
+> can't interact with it."* — which is why this system is
+> **live, has a REST API, and is robust against bad input**, not just a
 > notebook.
 
-## 🎯 Masalah (Measurable Goal)
+## 🎯 Problem (Measurable Goal)
 
-Moderasi komentar manual tidak scalable. Model klasifikasi biasa **gagal pada
-sarkasme** — kalimat yang secara literal positif tapi bermakna negatif
-(*"bagus banget, baru 5 menit rusak"*) — dan **gagal pada slang** alay
+Manual comment moderation doesn't scale. Ordinary classification models **fail
+on sarcasm** — sentences that are literally positive but mean something
+negative (*"bagus banget, baru 5 menit rusak"*) — and **fail on slang**
 (*"gblk", "bgt"*).
 
-**Measurable Goal (konkret):**
-- Menyaring komentar negatif dengan **F1-Score ≥ 0.85** (tercapai: **0.879**).
-- **Melampaui baseline** kelas-mayoritas minimal +15 poin F1 (tercapai: 0.879 vs 0.714).
-- **Mengotomatiskan ~87%** keputusan moderasi komentar sehingga menghemat
-  waktu review manual, dengan tetap menangani edge case sarkasme & slang.
+**Measurable goal:**
+- Filter negative comments with **F1-Score ≥ 0.85** (achieved: **0.879**).
+- **Beat the majority-class baseline** by at least +15 F1 points (achieved: 0.879 vs 0.714).
+- **Automate ~87%** of comment moderation decisions to save manual review
+  time, while still handling sarcasm & slang edge cases.
 
-## 🧠 Arsitektur — Orkestrasi 2 Teknik AI
+## 🧠 Architecture — Orchestrating 2 AI Techniques
 
-Sistem **mengorkestrasi dua model** (output keduanya menjadi input bagi layer
-fusi). **Sarkasme dideteksi dari *kontras*** antara **kata pujian permukaan**
-(leksikon) dan **skor toxicity** model — bukan dari satu model tunggal.
+The system **orchestrates two models** (both outputs feed into the fusion
+layer). **Sarcasm is detected from the *contrast*** between **surface praise
+words** (lexicon) and the model's **toxicity score** — not from a single model
+alone.
 
-### Diagram Arsitektur
+### Architecture Diagram
 
 ```
-              INPUT (komentar mentah)
+              INPUT (raw comment)
                        │
         ┌──────────────▼───────────────┐
         │  PREPROCESS                   │
-        │  clean → NORMALISASI SLANG    │ ← kamus-alay  (edge case: SLANG)
+        │  clean → SLANG NORMALIZATION │ ← kamus-alay  (edge case: SLANG)
         │  (kamus-alay)                 │
         └──────────────┬───────────────┘
-           teks bersih │
+           clean text  │
       ┌─────────────────┴─────────────────┐
       ▼                                   ▼
 ┌───────────────────┐            ┌────────────────────┐
-│ TEKNIK 1          │            │ TEKNIK 2           │
-│ Sentimen literal  │            │ Toxicity           │
+│ TECHNIQUE 1       │            │ TECHNIQUE 2        │
+│ Literal sentiment │            │ Toxicity           │
 │ TF-IDF + LogReg   │            │ TF-IDF + LogReg    │
-│ (dataset SmSA)    │            │ (dataset Ibrohim)  │
+│ (SmSA dataset)    │            │ (Ibrohim dataset)  │
 └─────────┬─────────┘            └─────────┬──────────┘
-   sentimen (+/−/0)                skor toxic (0..1)
+   sentiment (+/−/0)              toxic score (0..1)
           └────────────────┬────────────────┘
                            ▼
               ┌────────────────────────────────────────────┐
-              │  FUSION (orkestrasi + kontras leksikal)     │
-              │  toxic tinggi              → NEGATIF         │
-              │  kata pujian + toxic tinggi → SARKASME       │ ← edge case
-              │                             → NEGATIF         │
-              │  sentimen negatif          → NEGATIF         │
-              │  selainnya                 → AMAN            │
+              │  FUSION (orchestration + lexical contrast)  │
+              │  high toxicity             → NEGATIVE        │
+              │  praise words + high tox   → SARCASM         │ ← edge case
+              │                             → NEGATIVE        │
+              │  negative sentiment        → NEGATIVE       │
+              │  otherwise                 → SAFE            │
               └────────────┬───────────────────────────────┘
                            ▼
          OUTPUT JSON {label, toxicity_score, sentiment,
                       sarcasm_detected, reason, explanation, status}
 ```
 
-> **Input Layer** (Streamlit/REST) → **Preprocessing** (normalisasi slang) →
-> **Inference** (2 model paralel) → **Output** (fusi + penjelasan kata pemicu).
+> **Input Layer** (Streamlit/REST) → **Preprocessing** (slang normalization) →
+> **Inference** (2 parallel models) → **Output** (fusion + trigger-word explanation).
 
-| Komponen | Teknik | Dataset |
+| Component | Technique | Dataset |
 |---|---|---|
-| Normalisasi slang | Lexical normalization | [kamus-alay](https://github.com/nasalsabila/kamus-alay) (3.592 kata) |
-| Teknik 1 — Sentimen | TF-IDF + Logistic Regression | [IndoNLU SmSA](https://github.com/IndoNLP/indonlu) |
-| Teknik 2 — Toxicity | TF-IDF + Logistic Regression | [Ibrohim & Budi 2019](https://github.com/okkyibrohim/id-multi-label-hate-speech-and-abusive-language-detection) (13.169 tweet) |
-| Kategori jenis komentar | TF-IDF + One-vs-Rest LogReg (multi-label) | Ibrohim (label HS/Abusive/Individual/Group/SARA) |
+| Slang normalization | Lexical normalization | [kamus-alay](https://github.com/nasalsabila/kamus-alay) (3,592 words) |
+| Technique 1 — Sentiment | TF-IDF + Logistic Regression | [IndoNLU SmSA](https://github.com/IndoNLP/indonlu) |
+| Technique 2 — Toxicity | TF-IDF + Logistic Regression | [Ibrohim & Budi 2019](https://github.com/okkyibrohim/id-multi-label-hate-speech-and-abusive-language-detection) (13,169 tweets) |
+| Comment-type categories | TF-IDF + One-vs-Rest LogReg (multi-label) | Ibrohim (labels HS/Abusive/Individual/Group/SARA) |
 
-**Kategori jenis komentar negatif** (multi-label): *Kata Kasar/Jorok, Ujaran
-Kebencian, Bullying (serang individu), Kebencian Kelompok, SARA* — plus tag
-*Sarkasme* dari layer fusi.
+**Negative comment categories** (multi-label): *Profanity/Obscenity, Hate
+Speech, Bullying (targeting individuals), Group Hate, SARA* — plus the
+*Sarcasm* tag from the fusion layer.
 
-## 📊 Hasil Evaluasi
+## 📊 Evaluation Results
 
-Split stratified 80/20, tanpa leakage. Nilai persis ada di `models/metrics.json`.
+Stratified 80/20 split, no leakage. Exact values are in `models/metrics.json`.
 
-| Model | Accuracy | Precision | Recall | F1-Score | Baseline F1 (mayoritas) |
+| Model | Accuracy | Precision | Recall | F1-Score | Majority Baseline F1 |
 |---|---|---|---|---|---|
-| **Toxicity** (biner, dataset Ibrohim) | 0.866 | 0.882 | 0.876 | **0.879** | 0.714 |
-| **Sentimen** (3 kelas, macro avg) | 0.881 | 0.836 | 0.872 | **0.852** | 0.246 |
-| **Kategori** (multi-label, 5 label) | — | 0.872 (micro) | 0.604 (micro) | **0.714** (micro) | — |
+| **Toxicity** (binary, Ibrohim dataset) | 0.866 | 0.882 | 0.876 | **0.879** | 0.714 |
+| **Sentiment** (3 classes, macro avg) | 0.881 | 0.836 | 0.872 | **0.852** | 0.246 |
+| **Category** (multi-label, 5 labels) | — | 0.872 (micro) | 0.604 (micro) | **0.714** (micro) | — |
 
-Model toxicity & sentimen **melampaui baseline** `DummyClassifier(most_frequent)`
-secara signifikan — bukti model belajar pola, bukan menebak kelas terbanyak.
-Model kategori (multi-label) dioptimalkan untuk **presisi** agar tidak salah
-melabeli jenis komentar.
+The toxicity & sentiment models **beat the baseline** `DummyClassifier(most_frequent)`
+significantly — proof the models learn patterns rather than guessing the
+majority class. The category model (multi-label) is optimized for **precision**
+to avoid mislabeling comment types.
 
-**Analisis kejujuran (edge case):**
-- **Slang** ditangani normalisasi kamus-alay di preprocessing (mis. `bgt→banget`,
-  `gblk→goblok`) — terbukti efektif.
-- **Sarkasme** ditangani layer fusi: sistem menandai sarkasme saat muncul
-  **kata pujian permukaan** (leksikon: *bagus, mantap, keren, …*) **bersamaan
-  dengan** skor **toxicity tinggi** dari model — kontras inilah cirinya
-  (*"bagus banget, baru 5 menit rusak"*).
-- **Limitasi jujur:** sarkasme yang **tidak** memakai kata pujian eksplisit,
-  atau yang muatan negatifnya terlalu halus sehingga model toxicity tidak
-  terpicu, masih bisa lolos. Ini keterbatasan pendekatan berbasis kata (TF-IDF)
-  dibanding model semantik dalam (mis. IndoBERT) — kandidat pengembangan lanjutan.
+**Honest analysis (edge cases):**
+- **Slang** is handled by kamus-alay normalization in preprocessing (e.g. `bgt→banget`,
+  `gblk→goblok`) — proven effective.
+- **Sarcasm** is handled by the fusion layer: the system flags sarcasm when
+  **surface praise words** (lexicon: *bagus, mantap, keren, …*) appear **together
+  with** a **high toxicity** score from the model — that contrast is its
+  signature (*"bagus banget, baru 5 menit rusak"*).
+- **Honest limitations:** sarcasm that does **not** use explicit praise words,
+  or whose negative content is too subtle to trigger the toxicity model, can
+  still slip through. This is a limitation of the word-based (TF-IDF) approach
+  compared to deep semantic models (e.g. IndoBERT) — a candidate for future work.
 
-## 🔄 Pipeline Pengembangan (Collect → Build → Evaluate)
+## 🔄 Development Pipeline (Collect → Build → Evaluate)
 
-1. **Collect** — 3 sumber data kredibel dengan label konsisten: toxicity (Ibrohim
-   & Budi 2019), sentimen (IndoNLU SmSA), kamus slang (kamus-alay). Split
-   stratified 80/20 **tanpa leakage** (`train_test_split(stratify=y)`).
-2. **Build** — preprocessing (normalisasi slang) → TF-IDF (1–2 gram, `class_weight="balanced"`)
-   → Logistic Regression, dua model paralel + layer fusi orkestrasi.
-3. **Evaluate** — Accuracy/Precision/Recall/F1 + **pembanding baseline**
-   (`DummyClassifier`) untuk membuktikan validasi **melampaui baseline**, plus
-   analisis kesalahan (edge case & limitasi jujur di atas).
+1. **Collect** — 3 credible data sources with consistent labels: toxicity (Ibrohim
+   & Budi 2019), sentiment (IndoNLU SmSA), slang dictionary (kamus-alay). Stratified
+   80/20 split with **no leakage** (`train_test_split(stratify=y)`).
+2. **Build** — preprocessing (slang normalization) → TF-IDF (1–2 grams, `class_weight="balanced"`)
+   → Logistic Regression, two parallel models + orchestration fusion layer.
+3. **Evaluate** — Accuracy/Precision/Recall/F1 + **baseline comparison**
+   (`DummyClassifier`) to prove validation **beats the baseline**, plus error
+   analysis (edge cases & honest limitations above).
 
-## 🛡️ Robustness & Operasionalisasi
+## 🛡️ Robustness & Operations
 
-- **REST API** payload JSON (HTTP POST) sebagai jembatan komunikasi standar.
-- **Try-Except** di API (`src/api.py`) → error internal ditangani jadi HTTP 500
-  human-readable, **server tidak crash**.
-- **Validasi input (containment)** → input bukan-string / kosong / field salah
-  ditolak dengan **HTTP 400** + pesan jelas (bukan 422 mentah).
-- **User feedback** → **loading spinner** & pesan error human-readable di UI
-  Streamlit (`st.spinner`, `st.error(icon=...)`).
+- **REST API** JSON payload (HTTP POST) as the standard communication bridge.
+- **Try-Except** in the API (`src/api.py`) → internal errors are handled as
+  human-readable HTTP 500, **the server doesn't crash**.
+- **Input validation (containment)** → non-string / empty / wrong-field inputs
+  are rejected with **HTTP 400** + a clear message (not a raw 422).
+- **User feedback** → **loading spinner** & human-readable error messages in
+  the Streamlit UI (`st.spinner`, `st.error(icon=...)`).
 
-## 📁 Struktur Repo
+## 📁 Repo Structure
 
 ```
 toxic-comment-filter/
 ├── data/
-│   ├── raw/            # dataset mentah (tidak di-commit; lihat data/raw/README.md)
-│   └── processed/      # slang_dict.json (ramping, di-commit)
+│   ├── raw/            # raw datasets (not committed; see data/raw/README.md)
+│   └── processed/      # slang_dict.json (slim, committed)
 ├── models/             # toxic_clf.pkl, sentiment_clf.pkl, metrics.json
 ├── src/
-│   ├── config.py       # path terpusat
-│   ├── preprocess.py   # clean + normalisasi slang (stemming opsional)
-│   ├── train.py        # latih 2 model + evaluasi
-│   ├── predict.py      # CORE orkestrasi/fusion (dipakai UI & API)
+│   ├── config.py       # centralized paths
+│   ├── preprocess.py   # clean + slang normalization (optional stemming)
+│   ├── train.py        # train 2 models + evaluate
+│   ├── predict.py      # CORE orchestration/fusion (used by UI & API)
 │   └── api.py          # FastAPI REST endpoint
 ├── notebooks/eda.ipynb
 ├── app.py              # Streamlit UI
@@ -152,23 +153,23 @@ toxic-comment-filter/
 └── README.md
 ```
 
-## ▶ Cara Menjalankan
+## ▶ How to Run
 
 ```bash
-# 1. Install dependency
+# 1. Install dependencies
 pip install -r requirements.txt
 
-# 2. Unduh dataset (lihat data/raw/README.md), lalu latih model
-python src/train.py            # menghasilkan models/*.pkl + metrics.json
+# 2. Download the datasets (see data/raw/README.md), then train the models
+python src/train.py            # generates models/*.pkl + metrics.json
 
-# 3a. Jalankan UI web
-streamlit run app.py           # buka http://localhost:8501
+# 3a. Run the web UI
+streamlit run app.py           # open http://localhost:8501
 
-# 3b. Jalankan REST API
-uvicorn src.api:app --reload --port 8000   # dokumentasi: http://localhost:8000/docs
+# 3b. Run the REST API
+uvicorn src.api:app --reload --port 8000   # docs: http://localhost:8000/docs
 ```
 
-## 🔌 Dokumentasi REST API
+## 🔌 REST API Documentation
 
 ### `POST /predict`
 Request (JSON):
@@ -189,25 +190,25 @@ Response **200 OK**:
   "reason": "Terdeteksi sarkasme: memakai kata positif secara literal, tapi bermuatan negatif/toxic."
 }
 ```
-Response **400 Bad Request** (payload tidak valid):
+Response **400 Bad Request** (invalid payload):
 ```json
 { "status": 400, "error": "Field 'text' wajib berupa string tidak kosong." }
 ```
-Response **500** — error internal ditangani (server tidak crash), pesan human-readable.
+Response **500** — internal errors are handled (server doesn't crash), human-readable message.
 
-## 🔗 Tautan
-- **Live demo (Streamlit):** _TODO — isi setelah deploy_
-- **Artikel Medium:** _TODO_
-- **Repo GitHub:** _TODO_
+## 🔗 Links
+- **Live demo (Streamlit):** _TODO — fill in after deployment_
+- **Medium article:** _TODO_
+- **GitHub repo:** _TODO_
 
-## 👥 Anggota Kelompok
-| Nama | NIM |
+## 👥 Team Members
+| Name | NIM |
 |---|---|
 | Anisa Mufida Tsuroyya | 24110300032 |
 | Alyasa Pradipta Haikal Waluyo | 24110300012 |
 | Hafiz Nur Rizki | 24110300038 |
 
-## 📚 Referensi
+## 📚 References
 - Ibrohim, M.O. & Budi, I. (2019). *Multi-label Hate Speech and Abusive Language Detection in Indonesian Twitter*. ALW3, ACL.
-- Salsabila, N.A., dkk. (2018). *Colloquial Indonesian Lexicon*. IALP.
-- Wilie, B., dkk. (2020). *IndoNLU: Benchmark and Resources for Evaluating Indonesian NLU*. AACL-IJCNLP.
+- Salsabila, N.A., et al. (2018). *Colloquial Indonesian Lexicon*. IALP.
+- Wilie, B., et al. (2020). *IndoNLU: Benchmark and Resources for Evaluating Indonesian NLU*. AACL-IJCNLP.
